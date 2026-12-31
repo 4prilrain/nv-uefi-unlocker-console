@@ -84,7 +84,11 @@ def main() -> int:
     win.nav.setCurrentRow(0)
     app.processEvents()
     if args.smoke:
-        win.grab().save(args.smoke)
+        _, ext = os.path.splitext(args.smoke)
+        out_path = args.smoke if ext else args.smoke + ".png"
+        if not win.grab().save(out_path):
+            print(f"保存主截图失败：{out_path}", file=sys.stderr)
+            return 1
     print("SMOKE_OK")
     return 0
 

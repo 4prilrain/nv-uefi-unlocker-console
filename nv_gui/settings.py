@@ -36,7 +36,11 @@ class Settings:
         try:
             with open(cls.file(), encoding="utf-8") as fh:
                 data = json.load(fh)
-            known = {k: data[k] for k in asdict(cls()) if k in data}
+            if not isinstance(data, dict):
+                return cls()
+            defaults = asdict(cls())
+            known = {k: v for k, v in ((k, data.get(k)) for k in defaults)
+                     if k in data and type(v) is type(defaults[k])}
             return cls(**known)
         except (OSError, ValueError, TypeError):
             return cls()

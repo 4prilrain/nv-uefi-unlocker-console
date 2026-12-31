@@ -87,6 +87,20 @@ def run_unelevated(exe: str, args: List[str], timeout: int = 180) -> Tuple[int, 
     return p.returncode, p.stdout, p.stderr
 
 
+def _elevated_launcher(ps1_path: str, elevate: bool = True) -> str:
+    """Outer PowerShell command launching run.ps1.
+
+    Passes -ArgumentList as ONE pre-quoted string (PowerShell 5.1 joins string[] without
+    quoting elements, which splits paths containing spaces). Output is forced to UTF-8 to
+    match subprocess.run's decoding on Chinese (GBK/OEM 936) Windows.
+    """
+    runas = " -Verb RunAs" if elevate else ""
+    inner = f'-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "{ps1_path}"'
+    return ("[Console]::OutputEncoding = [Text.Encoding]::UTF8\n"
+            "$OutputEncoding = [Text.Encoding]::UTF8\n"
+            f"Start-Process powershell.exe{runas} -Wait -PassThru -ArgumentList {_q(inner)} | Out-Null\n")
+
+
 def run_elevated_script(script: str, timeout: int = 900) -> Tuple[int, str]:
     """Run a PowerShell script body elevated (UAC prompt) and return (exit code, merged output).
 
@@ -109,8 +123,7 @@ def run_elevated_script(script: str, timeout: int = 900) -> Tuple[int, str]:
                 f"Set-Content -Path {_q(code)} -Value $global:NV_RC -Encoding ascii\n")
         with open(ps1, "w", encoding="utf-8-sig") as fh:
             fh.write(body)
-        launcher = ("Start-Process powershell.exe -Verb RunAs -Wait -PassThru -ArgumentList "
-                    f"@('-NoProfile','-ExecutionPolicy','Bypass','-File',{_q(ps1)})")
+        launcher = _elevated_launcher(ps1)
         try:
             p = subprocess.run(["powershell", "-NoProfile", "-Command", launcher],
                                capture_output=True, text=True, encoding="utf-8", errors="replace",

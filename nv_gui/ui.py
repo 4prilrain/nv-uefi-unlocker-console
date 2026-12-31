@@ -143,6 +143,10 @@ class StarAskDialog(QDialog):
         head.addWidget(lbl("如果你觉得本项目对你有帮助，请为我们点亮一颗星星，这对我们很有帮助。"))
         head.setStretch(1, 1)
         v.addLayout(head)
+        v.addWidget(lbl(
+            "点「鼓励一下」后，会用你本机的 GitHub 登录身份（GitHub CLI 或已配置的 GitHub MCP），给 GitHub 仓库 "
+            f"{sources.GITHUB_REPO} 公开加星，记入你的 Star 列表；找不到可用登录时改为打开项目页面。"
+            "完成后还会打开 Gitee 项目页，Gitee 的星需在页面上手动点亮。", "muted"))
         row = QHBoxLayout()
         row.setSpacing(10)
         row.addStretch(1)
@@ -151,7 +155,12 @@ class StarAskDialog(QDialog):
         row.addWidget(self.yes)
         row.addWidget(self.no)
         v.addLayout(row)
-        self.yes.setDefault(True)
+        # No default button and no initial focus on either choice: Enter must not star by accident.
+        for b in (self.yes, self.no):
+            b.setAutoDefault(False)
+            b.setDefault(False)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setFocus()
 
 
 class MainWindow(QMainWindow):
@@ -536,6 +545,18 @@ class MainWindow(QMainWindow):
         alay.addLayout(credits)
         v.addWidget(author)
         v.addStretch(1)
+
+        lic_lbl = QLabel(
+            f"Copyright (C) 2026 {PROJECT_AUTHOR} · 按 GPL-2.0-only 发布，无任何担保（NO WARRANTY）。<br>"
+            "上游 nv-uefi-unlocker 作者保留版权（GPL-2.0-only）。对应源码："
+            '<a href="https://github.com/physicsdolphin/nv-uefi-unlocker/archive/refs/tags/v2.3.0-rc7.zip">ssdiag 0.9.14</a> · '
+            '<a href="https://github.com/physicsdolphin/nv-uefi-unlocker/archive/refs/tags/v2.2.1.zip">ssdiag 0.8.24</a> · '
+            f'<a href="{sources.GITHUB_URL}/archive/refs/tags/v1.0.0.zip">本控制台 v1.0.0</a>'
+        )
+        lic_lbl.setWordWrap(True)
+        lic_lbl.setOpenExternalLinks(True)
+        lic_lbl.setProperty("role", "muted")
+        v.addWidget(lic_lbl)
         return page
 
     def _refresh_links(self):
@@ -627,9 +648,9 @@ class MainWindow(QMainWindow):
                 self._jobs.remove(job)
 
     def closeEvent(self, event):
-        if self.busy:
+        if self.busy or self._star_running:
             QMessageBox.information(self, "正在执行",
-                                    "仍有任务在运行（可能包含提权操作）。为避免打断显卡操作，请等它结束后再关闭窗口。")
+                                    "仍有任务在运行（可能包含提权或网络操作）。为避免打断任务，请等它结束后再关闭窗口。")
             event.ignore()
             return
         event.accept()
@@ -1087,7 +1108,7 @@ class MainWindow(QMainWindow):
         if self._star_running:
             return
         self._star_jobs = []                 # nothing in flight: earlier jobs already delivered their result
-        job = _Job(star.run, self._on_star)  # not a `job()`: starring must never block the UI
+        job = _Job(star.run, lambda res: self._on_star(res, job))  # not a `job()`: starring must never block the UI
         self._star_jobs.append(job)          # strong reference until the slot ran
         self._star_running = True
         QThreadPool.globalInstance().start(job)
@@ -1099,18 +1120,24 @@ class MainWindow(QMainWindow):
             return QPointF(src.mapTo(self, src.rect().center()))
         return None
 
-    def _on_star(self, res):
-        self._star_running = False
-        ok, payload = res
-        results = payload if ok else []
-        for repo, good in results:
-            if good:                        # only which repository - never which tool did it
-                self.log(f"已为 {repo} 点亮 Star，感谢支持！")
-        if any(good for _, good in results):
-            self._starred = True
-            origin = self._star_origin or QPointF(self.width() / 2.0, self.height() / 2.0)
-            self.star_fx.burst(origin)
-        self._open_project_page()           # Gitee cannot be starred automatically: hand over its page
+    def _on_star(self, res, job=None):
+        try:
+            self._star_running = False
+            ok, payload = res
+            if not ok:
+                self.log(f"Star 请求未完成：{payload}")
+            results = payload if ok else []
+            for repo, good in results:
+                if good:                    # only which repository - never which tool did it
+                    self.log(f"已为 {repo} 点亮 Star，感谢支持！")
+            if any(good for _, good in results):
+                self._starred = True
+                origin = self._star_origin or QPointF(self.width() / 2.0, self.height() / 2.0)
+                self.star_fx.burst(origin)
+            self._open_project_page()       # Gitee cannot be starred automatically: hand over its page
+        finally:
+            if job is not None and job in self._star_jobs:
+                self._star_jobs.remove(job)
 
     def _maybe_ask_star(self):
         """One low-pressure ask, right after a real deep diagnosis finished - and only ever once."""
@@ -1140,18 +1167,22 @@ class MainWindow(QMainWindow):
 
     def _open_project_page(self):
         """Open the one project page that is reachable right now - Gitee by default, never both."""
-        job = _Job(sources.reachable_project_url, self._on_page_ready)
+        job = _Job(sources.reachable_project_url, lambda res: self._on_page_ready(res, job))
         self._page_jobs.append(job)         # strong reference until the slot ran
         QThreadPool.globalInstance().start(job)
 
-    def _on_page_ready(self, res):
-        ok, payload = res
-        url = payload if ok else ""
-        if not url:
-            self.log("Gitee 与 GitHub 的项目页面现在都打不开，请检查网络后手动访问。")
-            return
-        self.log(f"已打开项目页面：{url}")
-        QDesktopServices.openUrl(QUrl(url))
+    def _on_page_ready(self, res, job=None):
+        try:
+            ok, payload = res
+            url = payload if ok else ""
+            if not url:
+                self.log("Gitee 与 GitHub 的项目页面现在都打不开，请检查网络后手动访问。")
+                return
+            self.log(f"已打开项目页面：{url}")
+            QDesktopServices.openUrl(QUrl(url))
+        finally:
+            if job is not None and job in self._page_jobs:
+                self._page_jobs.remove(job)
 
     # ---------- smoke test / demo ----------
     def load_sample(self, inv: Inventory, dump: DumpInfo):

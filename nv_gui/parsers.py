@@ -32,7 +32,7 @@ RE_FEAT_PLM = re.compile(r"FEAT_PLM=0x([0-9a-f]+)", re.I)
 RE_PLM_823804 = re.compile(r"0x00823804\s*=\s*0x([0-9a-f]+)", re.I)
 RE_PLM_8200D8 = re.compile(r"0x008200d8\s*=\s*0x([0-9a-f]+)", re.I)
 RE_READOUT = re.compile(r"READOUT_1=0x([0-9a-f]+)", re.I)
-RE_VERDICT = re.compile(r"VERDICT\s*\[([^\]]+)\]\s*[:：]\s*([A-Z_]+)")
+RE_VERDICT = re.compile(r"VERDICT\s*\[([^\]]+)\]\s*[:：]\s*([A-Z_]+)", re.I)
 RE_CANARY = re.compile(r"CANARY_A/B[^=\n]*=\s*(0x[0-9a-f]+)\s*/\s*(0x[0-9a-f]+)", re.I)
 RE_DIE = re.compile(
     r"([A-Z]{2}\d{3})\s*[（(]PMC_BOOT_0=0x[0-9a-f]+\s+die=0x[0-9a-f]+[;；]\s*(\d+)\s*GPC\s*x\s*(\d+)\s*TPC\s*x\s*(\d+)\s*SM",
@@ -190,7 +190,7 @@ def parse_dump(text: str) -> DumpInfo:
     d.readout1 = _find(text, RE_READOUT.pattern)
     vm = RE_VERDICT.search(text)
     if vm:
-        d.verdict_family, d.verdict = vm.group(1), vm.group(2)
+        d.verdict_family, d.verdict = vm.group(1), vm.group(2).upper()
     cm = RE_CANARY.search(text)
     if cm:
         d.canary_a, d.canary_b = cm.group(1).lower(), cm.group(2).lower()

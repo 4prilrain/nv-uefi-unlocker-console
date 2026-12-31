@@ -119,7 +119,7 @@
 pip install -r requirements.txt
 python app.py                          # 正常运行（自带控制台时自动隐藏黑框）
 python app.py --smoke shot.png         # 用示例数据跑一遍 7 个页面并截图
-python -m pytest -q                    # 22 项测试
+python -m pytest -q                    # 56 项测试
 python -m PyInstaller nv-unlocker-console.spec    # 单文件 exe
 & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" installer.iss   # 安装包（需 Inno Setup 6）
 ```

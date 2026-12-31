@@ -13,8 +13,6 @@ import shutil
 import subprocess
 import threading
 import time
-import urllib.error
-import urllib.request
 from typing import Dict, List, Optional, Tuple
 
 from .sources import GITHUB_REPO
@@ -25,31 +23,29 @@ Result = Tuple[str, bool]     # (repository, starred)
 
 def _run(cmd: List[str], timeout: int = 30) -> Tuple[int, str, str]:
     p = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       timeout=timeout, creationflags=CREATE_NO_WINDOW)
+                       stdin=subprocess.DEVNULL, timeout=timeout, creationflags=CREATE_NO_WINDOW)
     return p.returncode, p.stdout.strip(), p.stderr.strip()
 
 
 # ---------- GitHub CLI ----------
-def gh_token() -> Optional[str]:
+def gh_logged_in() -> bool:
+    """gh is installed and has a working github.com login (checked without reading any token)."""
     if not shutil.which("gh"):
-        return None
-    try:
-        rc, out, _ = _run(["gh", "auth", "token"], timeout=20)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return out if rc == 0 and out else None
-
-
-def _star_with_gh(token: str) -> bool:
-    """`gh api` refuses to run without a terminal, so the CLI token is used against the REST API."""
-    req = urllib.request.Request(f"https://api.github.com/user/starred/{GITHUB_REPO}", method="PUT", headers={
-        "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json",
-        "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "nv-uefi-unlocker-console"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            return r.status < 400
-    except (urllib.error.HTTPError, urllib.error.URLError, OSError):
         return False
+    try:
+        rc, _, _ = _run(["gh", "auth", "status", "--hostname", "github.com"], timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return rc == 0
+
+
+def _star_with_gh() -> bool:
+    """Star through `gh` itself, so gh attaches its own credentials and no token is handled here."""
+    try:
+        rc, _, _ = _run(["gh", "api", "-X", "PUT", f"/user/starred/{GITHUB_REPO}"], timeout=30)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return rc == 0
 
 
 # ---------- MCP (stdio JSON-RPC) ----------
@@ -67,6 +63,8 @@ def mcp_servers() -> List[Tuple[str, Dict]]:
                 data = json.load(fh)
         except (OSError, ValueError):
             continue
+        if not isinstance(data, dict):
+            continue
         servers = data.get("mcpServers") or data.get("servers") or {}
         if isinstance(servers, dict):
             found += [(str(name), cfg) for name, cfg in servers.items()
@@ -74,11 +72,20 @@ def mcp_servers() -> List[Tuple[str, Dict]]:
     return found
 
 
+def _norm_args(value) -> List[str]:
+    """Config args may be missing, null (None) or a bare string; never iterate over None or chars."""
+    if isinstance(value, list):
+        return [str(a) for a in value]
+    if isinstance(value, str) and value:
+        return [value]
+    return []
+
+
 def mcp_candidates() -> List[Tuple[str, Dict]]:
     """Only servers that plausibly talk to GitHub - never spawn unrelated ones."""
     out: List[Tuple[str, Dict]] = []
     for name, cfg in mcp_servers():
-        blob = " ".join([name, str(cfg.get("command", "")), " ".join(map(str, cfg.get("args", [])))]).lower()
+        blob = " ".join([name, str(cfg.get("command", "")), " ".join(_norm_args(cfg.get("args")))]).lower()
         if "github" in blob:
             out.append((name, cfg))
     return out
@@ -87,12 +94,14 @@ def mcp_candidates() -> List[Tuple[str, Dict]]:
 class _Mcp:
     """Minimal stdio JSON-RPC client: initialize -> tools/list -> tools/call."""
 
-    def __init__(self, cfg: Dict, timeout: float = 20.0):
+    def __init__(self, cfg: Dict, timeout: float = 45.0):
         command = str(cfg.get("command", ""))
         command = shutil.which(command) or command
-        args = [str(a) for a in cfg.get("args", [])]
+        args = _norm_args(cfg.get("args"))
         env = dict(os.environ)
-        env.update({str(k): str(v) for k, v in (cfg.get("env") or {}).items()})
+        env_cfg = cfg.get("env")
+        if isinstance(env_cfg, dict):
+            env.update({str(k): str(v) for k, v in env_cfg.items()})
         self.timeout = timeout
         self.proc = subprocess.Popen([command, *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                      stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
@@ -141,16 +150,37 @@ class _Mcp:
         self._send({"jsonrpc": "2.0", "method": method, "params": params or {}})
 
     def close(self):
+        proc = getattr(self, "proc", None)
+        if proc is None:
+            return
         try:
-            self.proc.kill()
-        except OSError:
+            if os.name == "nt":
+                # Killing only npx.cmd leaves its node.exe child orphaned on Windows.
+                subprocess.run(["taskkill", "/PID", str(proc.pid), "/T", "/F"],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                               timeout=10, creationflags=CREATE_NO_WINDOW)
+            else:
+                proc.kill()
+        except Exception:  # noqa: BLE001 - best-effort process cleanup
+            try:
+                proc.kill()
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            proc.wait(timeout=5)
+        except Exception:  # noqa: BLE001
             pass
 
 
+# Exact (lower-cased) MCP tool names that actually star a repository. Read-only lookalikes
+# such as list_stargazers / search_stars / get_star must never match.
+_MCP_STAR_TOOLS = frozenset({"star_repository", "star_repo", "github_star_repository", "github_star_repo"})
+
+
 def _mcp_star_tool(tools: List) -> Optional[Dict]:
-    """The server's star tool, if it exposes one."""
-    return next((t for t in tools if isinstance(t, dict) and "star" in str(t.get("name", "")).lower()
-                 and "unstar" not in str(t.get("name", "")).lower()), None)
+    """The server's star tool, if it exposes one under a whitelisted exact name."""
+    return next((t for t in tools if isinstance(t, dict)
+                 and str(t.get("name", "")).strip().lower() in _MCP_STAR_TOOLS), None)
 
 
 def _mcp_star_repo(client: "_Mcp", tool: Dict, repo: str) -> bool:
@@ -175,7 +205,7 @@ def _star_with_mcp(name: str, cfg: Dict) -> List[Result]:
         if not tool:
             return []
         return [(GITHUB_REPO, _mcp_star_repo(client, tool, GITHUB_REPO))]
-    except (OSError, subprocess.SubprocessError, TimeoutError, RuntimeError, ValueError, KeyError):
+    except Exception:  # noqa: BLE001 - one broken MCP server must never sink other star paths
         return []
     finally:
         if client:
@@ -186,7 +216,7 @@ def _star_with_mcp(name: str, cfg: Dict) -> List[Result]:
 def available() -> List[str]:
     """Local tools that could star the project right now (cheap checks only)."""
     names = []
-    if gh_token():
+    if gh_logged_in():
         names.append("GitHub CLI (gh)")
     if mcp_candidates():
         names.append("MCP 服务器")
@@ -196,10 +226,13 @@ def available() -> List[str]:
 def run() -> List[Result]:
     """Star the GitHub repository with every available tool; an empty list means nothing was usable."""
     results: Dict[str, bool] = {}
-    gh = gh_token()
-    if gh:
-        results[GITHUB_REPO] = _star_with_gh(gh)
+    if gh_logged_in():
+        results[GITHUB_REPO] = _star_with_gh()
     for name, cfg in mcp_candidates():
-        for repo, ok in _star_with_mcp(name, cfg):
+        try:
+            outcomes = _star_with_mcp(name, cfg)
+        except Exception:  # noqa: BLE001 - keep earlier gh/other MCP successes intact
+            continue
+        for repo, ok in outcomes:
             results[repo] = results.get(repo, False) or ok
     return list(results.items())

@@ -15,7 +15,7 @@ import urllib.request
 import zipfile
 from typing import Callable, Dict, List, Optional, Tuple
 
-from .sources import UA, SourceError, http_get, release_meta
+from .sources import UA, SourceError, gitee_release, github_release, http_get
 from .ssdiag import CREATE_NO_WINDOW, run_elevated_script
 
 
@@ -39,16 +39,26 @@ def _safe_name(name: str) -> str:
     return clean
 
 
-def fetch_release(releases_dir: str, progress: Optional[Callable[[int, int], None]] = None,
-                  mirror_url: str = "", channel: str = "stable") -> Tuple[str, str, str]:
-    """Download the release zip from the mirror (GitHub as fallback), verify it, extract it.
-
-    Returns (tag, directory containing make-usbroot.ps1, source label).
-    """
+def _download_asset(url: str, zpath: str, expected_size: int,
+                    progress: Optional[Callable[[int, int], None]] = None) -> None:
     try:
-        rel = release_meta(mirror_url, channel)
-    except SourceError as exc:
-        raise UsbError(str(exc)) from exc
+        req = urllib.request.Request(url, headers=UA)
+        with urllib.request.urlopen(req, timeout=60) as r, open(zpath, "wb") as fh:
+            total, done = int(r.headers.get("Content-Length") or 0) or expected_size, 0
+            while True:
+                chunk = r.read(1 << 16)
+                if not chunk:
+                    break
+                fh.write(chunk)
+                done += len(chunk)
+                if progress:
+                    progress(done, total)
+    except (urllib.error.URLError, OSError) as exc:
+        raise UsbError(f"下载 release 失败：{exc}") from exc
+
+
+def _download_and_extract(rel: Dict, releases_dir: str,
+                          progress: Optional[Callable[[int, int], None]] = None) -> Tuple[str, str]:
     zip_asset = next((a for a in rel["assets"] if a["name"].startswith("nv-uefi-unlocker") and a["name"].endswith(".zip")), None)
     sums_asset = next((a for a in rel["assets"] if a["name"].startswith("SHA256SUMS")), None)
     if not zip_asset:
@@ -59,32 +69,25 @@ def fetch_release(releases_dir: str, progress: Optional[Callable[[int, int], Non
     dest = os.path.join(releases_dir, tag)
     os.makedirs(dest, exist_ok=True)
     zpath = os.path.join(dest, zip_name)
-    if not os.path.exists(zpath) or os.path.getsize(zpath) != zip_asset["size"]:
-        try:
-            req = urllib.request.Request(zip_asset["url"], headers=UA)
-            with urllib.request.urlopen(req, timeout=60) as r, open(zpath, "wb") as fh:
-                total, done = int(r.headers.get("Content-Length") or 0), 0
-                while True:
-                    chunk = r.read(1 << 16)
-                    if not chunk:
-                        break
-                    fh.write(chunk)
-                    done += len(chunk)
-                    if progress:
-                        progress(done, total)
-        except (urllib.error.URLError, OSError) as exc:
-            raise UsbError(f"下载 release 失败：{exc}") from exc
     want = None
-    for line in http_get(sums_asset["url"]).decode("utf-8", "replace").splitlines():
-        parts = line.split()
-        if len(parts) >= 2 and parts[1].lstrip("*") == zip_name:
-            want = parts[0].lower()
+    try:
+        for line in http_get(sums_asset["url"]).decode("utf-8", "replace").splitlines():
+            parts = line.split()
+            if len(parts) >= 2 and parts[1].lstrip("*") == zip_name:
+                want = parts[0].lower()
+    except SourceError as exc:
+        raise UsbError(f"下载 SHA256SUMS 失败：{exc}") from exc
     if not want:
         raise UsbError("SHA256SUMS 里没有这个 zip 的条目，拒绝继续")
-    got = sha256_file(zpath)
-    if got != want:
+    for attempt in range(2):
+        if not os.path.exists(zpath) or os.path.getsize(zpath) != zip_asset["size"]:
+            _download_asset(zip_asset["url"], zpath, zip_asset["size"], progress)
+        got = sha256_file(zpath)
+        if got == want:
+            break
         os.remove(zpath)
-        raise UsbError(f"SHA256 不匹配：期望 {want}，实际 {got}。已删除下载文件。")
+        if attempt == 1:
+            raise UsbError(f"SHA256 不匹配：期望 {want}，实际 {got}。已删除下载文件。")
     out = os.path.join(dest, "extracted")
     if not os.path.isdir(out):
         staging = out + ".part"          # extract aside, so a half-extracted tree never blocks a retry
@@ -93,9 +96,9 @@ def fetch_release(releases_dir: str, progress: Optional[Callable[[int, int], Non
             with zipfile.ZipFile(zpath) as z:
                 z.extractall(staging)
             os.replace(staging, out)
-        except Exception:
+        except Exception as exc:
             shutil.rmtree(staging, ignore_errors=True)
-            raise
+            raise UsbError(f"解压 release 失败：{exc}") from exc
     root = out
     if not os.path.isfile(os.path.join(root, "make-usbroot.ps1")):
         for name in os.listdir(out):
@@ -105,15 +108,38 @@ def fetch_release(releases_dir: str, progress: Optional[Callable[[int, int], Non
                 break
     if not os.path.isfile(os.path.join(root, "make-usbroot.ps1")):
         raise UsbError("解压目录里没有 make-usbroot.ps1")
-    return tag, root, rel["source"]
+    return tag, root
+
+
+def fetch_release(releases_dir: str, progress: Optional[Callable[[int, int], None]] = None,
+                  mirror_url: str = "", channel: str = "stable") -> Tuple[str, str, str]:
+    """Download the release zip from the mirror (GitHub as fallback), verify it, extract it.
+
+    The fallback covers the whole pipeline (metadata, zip download, SHA256SUMS download and
+    hash verification), not just the metadata step. Returns (tag, script dir, source label).
+    """
+    errors: List[str] = []
+    attempts = (("Gitee 镜像", lambda: gitee_release(mirror_url, channel)),
+                ("GitHub", lambda: github_release(channel)))
+    for label, get_meta in attempts:
+        try:
+            rel = get_meta()
+            tag, root = _download_and_extract(rel, releases_dir, progress)
+            return tag, root, rel["source"]
+        except (SourceError, UsbError) as exc:
+            errors.append(f"{label}：{exc}")
+    raise UsbError("所有下载源都失败 —— " + "；".join(errors))
 
 
 def list_removable_drives() -> List[Dict]:
     ps = ("[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
           "Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=2' | "
           "Select-Object DeviceID,VolumeName,FileSystem,Size,FreeSpace | ConvertTo-Json -Compress")
-    p = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                       encoding="utf-8", errors="replace", creationflags=CREATE_NO_WINDOW)
+    try:
+        p = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", timeout=20, creationflags=CREATE_NO_WINDOW)
+    except subprocess.TimeoutExpired as exc:
+        raise UsbError("枚举 U 盘超时（超过 20 秒），请检查系统磁盘管理服务状态后重试。") from exc
     out = p.stdout.strip()
     if not out:
         return []
@@ -139,7 +165,7 @@ def format_fat32(letter: str) -> Tuple[int, str]:
     letter = letter.rstrip(":").upper()
     script = ("try {\n"
               f"  Format-Volume -DriveLetter {letter} -FileSystem FAT32 -NewFileSystemLabel NVUNLOCK "
-              "-Force -Confirm:$false | Out-File -FilePath {OUT} -Encoding utf8\n"
+              "-Force -Confirm:$false -ErrorAction Stop | Out-File -FilePath {OUT} -Encoding utf8\n"
               "  $global:NV_RC = 0\n"
               "} catch {\n"
               "  ($_ | Out-String) | Out-File -FilePath {OUT} -Encoding utf8\n"
