@@ -6,9 +6,10 @@ plain Qt style sheets cannot express. Colours come from the active theme dict (s
 from __future__ import annotations
 
 import math
+import random
 from typing import Dict, List, Optional, Tuple
 
-from PySide6.QtCore import QRectF, QSize, Qt, QTimer
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QTimer
 from PySide6.QtGui import (QBrush, QColor, QFont, QFontDatabase, QLinearGradient, QMouseEvent, QPainter,
                            QPainterPath, QPen, QRadialGradient)
 from PySide6.QtWidgets import QToolTip, QWidget
@@ -350,3 +351,95 @@ class CoreGrid(QWidget):
         p.setPen(QPen(edge, 1.2))
         p.setBrush(halo)
         p.drawRoundedRect(rect, 4, 4)
+
+
+def _star_path(radius: float) -> QPainterPath:
+    """Five-pointed star centred on the origin."""
+    path = QPainterPath()
+    for i in range(10):
+        angle = -math.pi / 2 + i * math.pi / 5
+        r = radius if i % 2 == 0 else radius * 0.45
+        point = QPointF(math.cos(angle) * r, math.sin(angle) * r)
+        if i == 0:
+            path.moveTo(point)
+        else:
+            path.lineTo(point)
+    path.closeSubpath()
+    return path
+
+
+class StarBurst(QWidget):
+    """Cosmetic overlay: a handful of stars pop out of a point, drift away and fade out.
+
+    It never takes mouse events, so whatever is underneath stays clickable.
+    """
+
+    DURATION = 1.4          # seconds
+    TICK = 0.016
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setProperty("role", "fx")
+        self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
+        self._t: Dict[str, str] = {}
+        self._parts: List[Dict[str, float]] = []
+        self._time = 0.0
+        self._timer = QTimer(self)
+        self._timer.setInterval(int(self.TICK * 1000))
+        self._timer.timeout.connect(self._tick)
+        self.hide()
+
+    def set_theme(self, theme: Dict[str, str]):
+        self._t = theme
+        self.update()
+
+    def burst(self, origin: QPointF, count: int = 18):
+        parent = self.parentWidget()
+        if parent is not None:
+            self.setGeometry(parent.rect())
+        self._parts = []
+        for _ in range(count):
+            angle = -math.pi / 2 + random.uniform(-1.25, 1.25)      # mostly upwards
+            speed = random.uniform(150.0, 330.0)
+            self._parts.append({
+                "x": origin.x(), "y": origin.y(),
+                "vx": math.cos(angle) * speed, "vy": math.sin(angle) * speed,
+                "size": random.uniform(7.0, 16.0), "rot": random.uniform(0.0, 360.0),
+                "spin": random.uniform(-260.0, 260.0), "delay": random.uniform(0.0, 0.16),
+                "gold": 1.0 if random.random() < 0.7 else 0.0,
+            })
+        self._time = 0.0
+        self.raise_()
+        self.show()
+        self._timer.start()
+        self.update()
+
+    def _tick(self):
+        self._time += self.TICK
+        if self._time >= self.DURATION:
+            self._timer.stop()
+            self._parts = []
+            self.hide()
+            return
+        self.update()
+
+    def paintEvent(self, _event):
+        if not self._parts or not self._t:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        for part in self._parts:
+            t = self._time - part["delay"]
+            if t <= 0:
+                continue
+            life = min(1.0, t / (self.DURATION - part["delay"]))
+            x = part["x"] + part["vx"] * t
+            y = part["y"] + part["vy"] * t + 240.0 * t * t       # gravity pulls the burst back down
+            size = part["size"] * (0.55 + 0.45 * min(1.0, t / 0.12))
+            p.save()
+            p.translate(x, y)
+            p.rotate(part["rot"] + part["spin"] * t)
+            p.setBrush(_alpha("#ffd34d" if part["gold"] else self._t["accent2"], int(255 * (1.0 - life) ** 1.5)))
+            p.drawPath(_star_path(size))
+            p.restore()

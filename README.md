@@ -1,6 +1,6 @@
 # nv-uefi-unlocker-console · 老黄刀法回退器的桌面控制台
 
-> **【社区非官方控制台】** 本仓库是上游 [physicsdolphin/nv-uefi-unlocker](https://github.com/physicsdolphin/nv-uefi-unlocker)（GPL-2.0-only）的**第三方桌面界面**，与原作者无关。解锁能力全部来自上游的 UEFI 引导链与 `ssdiag`；本项目只做界面、下载镜像与流程引导，**自己不碰任何一个显卡寄存器**。
+> 社区控制台：解锁能力来自上游 [physicsdolphin/nv-uefi-unlocker](https://github.com/physicsdolphin/nv-uefi-unlocker)（GPL-2.0-only）的 UEFI 引导链与 `ssdiag`；本项目只做界面、下载镜像与流程引导。
 
 [上游常见问题 FAQ](https://github.com/physicsdolphin/nv-uefi-unlocker/blob/main/docs/faq.md) · [上游兼容性矩阵](https://github.com/physicsdolphin/nv-uefi-unlocker/blob/main/docs/compatibility.md)
 
@@ -24,7 +24,7 @@
 
 ## 兼容性速览
 
-能力边界完全由上游 `ssdiag` 决定，本项目不做任何额外承诺：
+能力边界由上游 `ssdiag` 决定：
 
 | 操作 | 适用 | 说明 |
 | --- | --- | --- |
@@ -65,7 +65,7 @@
 
 经过 U 盘引导后，FEAT / RECONFIG 门控才会打开，「算力解锁」「开核」随之亮起。点击 → 阅读风险确认 → 批准 UAC → 程序执行写操作并自动重跑只读诊断，**以读回结果为准**（SS0=`0x88888888`、SS1=`0x8` 即已解锁）。
 
-## 安全边界（务必读）
+## 安全边界
 
 - **薄壳**：界面只调用 `ssdiag`，不直接访问显卡寄存器；写操作只有「算力解锁」与「开核」两处，且都要先过风险确认。
 - **易失**：解锁状态写在易失寄存器里，完全断电即恢复原状；不刷 VBIOS。
@@ -83,7 +83,7 @@
 | 稳定版 | `v2.2.1` | 官方 zip、`SHA256SUMS.2.2.1`、`ssdiag-x86_64-windows-0.8.24.exe` |
 | 预发布 | `v2.3.0-rc7` | 官方 zip、`SHA256SUMS.2.3.0-rc7`、`ssdiag-x86_64-windows-0.9.14.exe`（与随包 ssdiag 一致） |
 
-下载逻辑：**Gitee 镜像优先，GitHub 自动回退**，两个源都失败才报错并分别写明原因。镜像用纯仓库布局（`manifest.json` + `<tag>/<文件>` 的 raw 地址），不需要 API 与凭据。「设置」里可以改镜像地址与下载通道；「链接」卡片里有项目链接与上游链接。
+下载逻辑：**Gitee 镜像优先，GitHub 自动回退**，两个源都失败才报错并分别写明原因。镜像用纯仓库布局（`manifest.json` + `<tag>/<文件>` 的 raw 地址），不需要 API 与凭据。「设置」里可以改镜像地址与下载通道；「链接」卡片里有项目链接（Gitee 与 GitHub）和上游链接。
 
 ## 从源码运行与构建
 
@@ -121,4 +121,4 @@ tests/                 解析与下载源测试 + 真实输出样本
 
 ## 许可证
 
-GPL-2.0-only，见 [LICENSE](LICENSE)。随包与镜像中的 `ssdiag`、官方 release 资产来自上游项目，同样适用 GPL-2.0。使用风险自负。
+GPL-2.0-only，见 [LICENSE](LICENSE)。随包与镜像中的 `ssdiag`、官方 release 资产来自上游项目，同样适用 GPL-2.0。

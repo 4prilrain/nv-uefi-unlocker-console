@@ -20,6 +20,8 @@ UPSTREAM_URL = "https://github.com/physicsdolphin/nv-uefi-unlocker"
 UPSTREAM_API = "https://api.github.com/repos/physicsdolphin/nv-uefi-unlocker"
 PROJECT_URL = "https://gitee.com/shanyuduo/nv-uefi-unlocker-console"
 DEFAULT_MIRROR = "https://gitee.com/shanyuduo/nv-uefi-unlocker-console/raw/master/mirror"
+GITHUB_REPO = "4prilrain/nv-uefi-unlocker-console"
+GITHUB_URL = "https://github.com/4prilrain/nv-uefi-unlocker-console"
 UA = {"User-Agent": "nv-unlocker-console"}
 
 
@@ -45,6 +47,24 @@ def project_url(mirror_url: str = "") -> str:
         return PROJECT_URL
     match = re.match(r"(https?://[^/]+/[^/]+/[^/]+)/raw/", (mirror_url or DEFAULT_MIRROR).rstrip("/"))
     return match.group(1) if match else ""
+
+
+def reachable(url: str, timeout: int = 8) -> bool:
+    """Can this page actually be opened right now?"""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=timeout) as r:
+            r.read(1)
+            return r.status < 400
+    except Exception:  # noqa: BLE001 - any failure just means "not reachable"
+        return False
+
+
+def reachable_project_url(timeout: int = 8) -> str:
+    """The one project page the user can get into right now: Gitee by default, GitHub as fallback."""
+    for url in (PROJECT_URL, GITHUB_URL):
+        if reachable(url, timeout):
+            return url
+    return ""
 
 
 def github_release(channel: str = "stable") -> Dict:

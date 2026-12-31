@@ -25,6 +25,7 @@ class Settings:
     auto_inventory: bool = True
     mirror_url: str = ""         # release 镜像地址；留空则用内置默认（sources.DEFAULT_MIRROR）
     channel: str = "stable"      # stable | prerelease
+    star_asked: bool = False     # the post-diagnosis star request was already shown once
 
     @classmethod
     def file(cls) -> str:

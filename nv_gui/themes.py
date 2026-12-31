@@ -47,6 +47,7 @@ QWidget {{ background: {t['bg']}; color: {t['text']}; }}
 QLabel, QCheckBox, QRadioButton {{ background: transparent; }}
 QWidget[role="sidebar"] {{ background: {t['panel2']}; border-right: 1px solid {t['border']}; }}
 QWidget[role="hero"] {{ background: transparent; border: none; }}
+QWidget[role="fx"] {{ background: transparent; border: none; }}
 QListWidget[role="nav"] {{ background: transparent; border: none; outline: none; }}
 QListWidget[role="nav"]::item {{ padding: 10px 14px; border-radius: {r}; color: {t['muted']}; margin: 3px 8px; font-size: 13px; }}
 QListWidget[role="nav"]::item:hover {{ background: {_rgba(a, 0.12)}; color: {t['text']}; }}
@@ -85,6 +86,9 @@ QPushButton[role="ghost"]:hover {{ background: {_rgba(a, 0.14)}; }}
 QPushButton[role="ghost"]:pressed {{ background: {_rgba(a, 0.24)}; }}
 QPushButton[role="danger"] {{ background: qlineargradient(x1:0, y1:0, x2:1, y2:1, stop:0 #ff8a8a, stop:1 {err}); color: #ffffff; }}
 QPushButton[role="danger"]:hover {{ background: {err}; }}
+QPushButton[role="muted"] {{ background: {t['panel2']}; color: {t['muted']}; border: 1px solid {t['border']}; }}
+QPushButton[role="muted"]:hover {{ color: {t['text']}; border: 1px solid {t['muted']}; }}
+QPushButton[role="muted"]:pressed {{ background: {t['border']}; }}
 QPushButton[role="ghost"]:disabled, QPushButton[role="danger"]:disabled {{
     background: {t['panel2']}; color: {t['muted']}; border: 1px solid {t['border']}; }}
 QPushButton[blocked="1"], QPushButton[blocked="1"]:hover, QPushButton[blocked="1"]:pressed {{

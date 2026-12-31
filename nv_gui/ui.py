@@ -9,19 +9,19 @@ import time
 import traceback
 from typing import Callable, Dict, List, Optional
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, Signal
-from PySide6.QtGui import QFont, QIcon, QPalette, QPixmap
+from PySide6.QtCore import QObject, QPointF, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QFont, QIcon, QPalette, QPixmap
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel,
                                QLineEdit, QListWidget, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
                                QPushButton, QScrollArea, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
-from . import (PROJECT_AUTHOR, UPSTREAM_AUTHOR, __version__, history, resource_path, sources, ssdiag,
+from . import (PROJECT_AUTHOR, UPSTREAM_AUTHOR, __version__, history, resource_path, sources, ssdiag, star,
                themes, usb)
 from .models import DumpInfo, GpuInfo, Inventory
 from .settings import Settings, app_dir
-from .widgets import CoreGrid, Gauge, HeroPanel
+from .widgets import CoreGrid, Gauge, HeroPanel, StarBurst
 
 RATE_TEXT = ("解除 GeForce 出厂对 Tensor「FP32 累加」路径的半速限制（FP16/BF16/TF32/FP8 输入、FP32 累加）。"
              "对长上下文 LLM prefill 这类负载有感；FP16 累加、INT8、FP32 SIMT 本来就是全速，不受影响；"
@@ -124,6 +124,36 @@ class RiskDialog(QDialog):
         v.addWidget(bb)
 
 
+class StarAskDialog(QDialog):
+    """One-time, low-pressure ask shown after a deep diagnosis: a bright yes, a grey no."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("点亮一颗星星")
+        self.setMinimumWidth(470)
+        v = QVBoxLayout(self)
+        v.setContentsMargins(22, 20, 22, 18)
+        v.setSpacing(16)
+        head = QHBoxLayout()
+        head.setSpacing(10)
+        mark = QLabel("★")
+        mark.setProperty("role", "big")
+        mark.setStyleSheet("color: #ffd34d;")
+        head.addWidget(mark)
+        head.addWidget(lbl("如果你觉得本项目对你有帮助，请为我们点亮一颗星星，这对我们很有帮助。"))
+        head.setStretch(1, 1)
+        v.addLayout(head)
+        row = QHBoxLayout()
+        row.setSpacing(10)
+        row.addStretch(1)
+        self.yes = button("鼓励一下", "", self.accept)
+        self.no = button("现在不要", "muted", self.reject)
+        row.addWidget(self.yes)
+        row.addWidget(self.no)
+        v.addLayout(row)
+        self.yes.setDefault(True)
+
+
 class MainWindow(QMainWindow):
     def __init__(self, settings: Settings, demo: bool = False):
         super().__init__()
@@ -138,6 +168,13 @@ class MainWindow(QMainWindow):
         self._entries: List[Dict] = []
         self._theme: Dict[str, str] = themes.THEMES["dark"]
         self.release_root = ""
+        self._star_asked = False             # the post-diagnosis ask happens once per session
+        self._star_pending = False
+        self._starred = False
+        self._star_running = False
+        self._star_jobs: List[_Job] = []
+        self._page_jobs: List[_Job] = []
+        self._star_origin: Optional[QPointF] = None
         self.setWindowTitle("nv-uefi-unlocker-console")
         icon_path = resource_path("assets/icon.png")
         if os.path.isfile(icon_path):
@@ -175,6 +212,10 @@ class MainWindow(QMainWindow):
         self.nav.addItems(["概览", "深度诊断", "算力速率", "开核 (TPC)", "启动 U 盘", "历史", "设置"])
         self.nav.currentRowChanged.connect(self._on_nav)
         sv.addWidget(self.nav, 1)
+        star_row = QHBoxLayout()
+        star_row.setContentsMargins(10, 0, 10, 0)
+        star_row.addWidget(button("★ Star 本项目", "ghost", self.ask_star))
+        sv.addLayout(star_row)
         h.addWidget(side)
         self.stack = QStackedWidget()
         for page in (self._page_overview(), self._page_diag(), self._page_rate(), self._page_core(),
@@ -192,6 +233,7 @@ class MainWindow(QMainWindow):
         split.addWidget(self.logbox)
         split.setSizes([680, 140])
         v.addWidget(split)
+        self.star_fx = StarBurst(self)       # celebration overlay, only shown while a burst plays
         self.nav.setCurrentRow(0)
 
     @staticmethod
@@ -482,14 +524,15 @@ class MainWindow(QMainWindow):
         self.st_links.setOpenExternalLinks(True)
         self.st_links.setWordWrap(True)
         llay.addWidget(self.st_links)
+        llay.addLayout(left_align(button("★ 给本项目点 Star", "", self.ask_star)))
         self._refresh_links()
         v.addWidget(links)
 
         author, alay = card("作者")
         credits = QFormLayout()
         credits.setSpacing(8)
-        credits.addRow("本项目作者", lbl(f"{PROJECT_AUTHOR}（社区非官方控制台，与原作者无关）"))
-        credits.addRow("原作者", lbl(f"{UPSTREAM_AUTHOR}（上游 nv-uefi-unlocker：UEFI 引导链、ssdiag、制盘脚本均来自上游）"))
+        credits.addRow("本项目作者", lbl(PROJECT_AUTHOR))
+        credits.addRow("原作者", lbl(f"{UPSTREAM_AUTHOR}（上游 nv-uefi-unlocker）"))
         alay.addLayout(credits)
         v.addWidget(author)
         v.addStretch(1)
@@ -499,7 +542,8 @@ class MainWindow(QMainWindow):
         project = sources.project_url(self.s.mirror_url)
         project_html = (f'<a href="{project}">{project}</a>' if project
                         else "未配置（在「镜像地址」里填 Gitee 仓库的 raw 地址后自动显示）")
-        self.st_links.setText(f"项目链接：{project_html}<br>"
+        self.st_links.setText(f"项目链接（Gitee）：{project_html}<br>"
+                              f"项目链接（GitHub）：<a href=\"{sources.GITHUB_URL}\">{sources.GITHUB_URL}</a><br>"
                               f"上游链接：<a href=\"{sources.UPSTREAM_URL}\">{sources.UPSTREAM_URL}</a>")
 
     # ---------- helpers ----------
@@ -541,7 +585,7 @@ class MainWindow(QMainWindow):
         mono = self._theme["mono"] == "1"
         app.setFont(QFont("Consolas" if mono else "Microsoft YaHei UI", 10))
         self.logbox.setFont(QFont("Consolas", 9))
-        for w in (self.hero, self.gauge_rate, self.gauge_core, self.ov_matrix):
+        for w in (self.hero, self.gauge_rate, self.gauge_core, self.ov_matrix, self.star_fx):
             w.set_theme(self._theme)
 
     def _theme_preview(self):
@@ -639,6 +683,7 @@ class MainWindow(QMainWindow):
         mx = d.matrix
         self.log(f"判定 {d.verdict_family}/{d.verdict} · SS0={_hex(d.ss0)} SS1={_hex(d.ss1)}"
                  + (f" · {mx.active_sm}/{mx.total_sm} SM，REC {mx.rec_tpc}，OFF {mx.off_tpc}，DEF {mx.def_tpc}" if mx else ""))
+        self._maybe_ask_star()
 
     def _reapply_block(self) -> str:
         """Why 「算力解锁」 is unavailable right now ("" = available)."""
@@ -1030,6 +1075,83 @@ class MainWindow(QMainWindow):
         self.apply_theme()
         self._refresh_links()
         self.log("设置已保存。")
+
+    # ---------- star ----------
+    def ask_star(self):
+        """Silent by design: no dialog. A local tool stars it right away, otherwise the page opens."""
+        self._star_origin = self._sender_center()
+        self._start_star()
+
+    def _start_star(self):
+        """Everything runs off the UI thread (tool detection shells out), so a click never freezes."""
+        if self._star_running:
+            return
+        self._star_jobs = []                 # nothing in flight: earlier jobs already delivered their result
+        job = _Job(star.run, self._on_star)  # not a `job()`: starring must never block the UI
+        self._star_jobs.append(job)          # strong reference until the slot ran
+        self._star_running = True
+        QThreadPool.globalInstance().start(job)
+
+    def _sender_center(self) -> Optional[QPointF]:
+        """Window coordinates of the button that triggered the slot (burst origin)."""
+        src = self.sender()
+        if isinstance(src, QWidget):
+            return QPointF(src.mapTo(self, src.rect().center()))
+        return None
+
+    def _on_star(self, res):
+        self._star_running = False
+        ok, payload = res
+        results = payload if ok else []
+        for repo, good in results:
+            if good:                        # only which repository - never which tool did it
+                self.log(f"已为 {repo} 点亮 Star，感谢支持！")
+        if any(good for _, good in results):
+            self._starred = True
+            origin = self._star_origin or QPointF(self.width() / 2.0, self.height() / 2.0)
+            self.star_fx.burst(origin)
+        self._open_project_page()           # Gitee cannot be starred automatically: hand over its page
+
+    def _maybe_ask_star(self):
+        """One low-pressure ask, right after a real deep diagnosis finished - and only ever once."""
+        if self.demo or self._star_asked or self.s.star_asked or self._starred or self.busy or self._star_pending:
+            return
+        self._star_pending = True
+        QTimer.singleShot(900, self._show_star_ask)
+
+    def _show_star_ask(self, retries: int = 12):
+        self._star_pending = False
+        if self.demo or self._star_asked or self.s.star_asked or self._starred or not self.isVisible():
+            return
+        if self.busy:                     # another task is running: ask later, never on top of it
+            if retries > 0:
+                self._star_pending = True
+                QTimer.singleShot(1500, lambda: self._show_star_ask(retries - 1))
+            return
+        self._star_asked = True
+        self.s.star_asked = True          # remembered on disk, so the ask never comes back
+        try:
+            self.s.save()
+        except OSError as exc:
+            self.log(f"设置保存失败：{exc}")
+        if StarAskDialog(self).exec() == QDialog.DialogCode.Accepted:
+            self._star_origin = None
+            self._start_star()
+
+    def _open_project_page(self):
+        """Open the one project page that is reachable right now - Gitee by default, never both."""
+        job = _Job(sources.reachable_project_url, self._on_page_ready)
+        self._page_jobs.append(job)         # strong reference until the slot ran
+        QThreadPool.globalInstance().start(job)
+
+    def _on_page_ready(self, res):
+        ok, payload = res
+        url = payload if ok else ""
+        if not url:
+            self.log("Gitee 与 GitHub 的项目页面现在都打不开，请检查网络后手动访问。")
+            return
+        self.log(f"已打开项目页面：{url}")
+        QDesktopServices.openUrl(QUrl(url))
 
     # ---------- smoke test / demo ----------
     def load_sample(self, inv: Inventory, dump: DumpInfo):
