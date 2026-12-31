@@ -1,0 +1,70 @@
+nv-uefi-unlocker-console 第三方组件与许可证声明
+================================================
+
+本项目自身代码 Copyright (C) 2026 4prilrain，按 GNU General Public License v2.0 only
+（GPL-2.0-only，全文见随附的 LICENSE 文件）发布。
+
+本程序不提供任何担保：在法律允许的最大范围内，程序按"原样"提供，无任何明示或默示担保，
+包括但不限于对适销性、特定用途适用性及不侵权的担保（NO WARRANTY）。
+
+1. 上游 nv-uefi-unlocker（ssdiag / UEFI 引导链 / make-usbroot 脚本）
+---------------------------------------------------------------
+- 上游项目：nv-uefi-unlocker
+- 原作者：physicsdolphin 及上游贡献者
+- 许可证：GPL-2.0-only（与上游 Cargo.toml 中 license = "GPL-2.0-only" 一致）
+- 上游地址：https://github.com/physicsdolphin/nv-uefi-unlocker
+- 本控制台是独立的第三方社区图形界面，通过命令行调用上游官方二进制；随包与镜像中的
+  ssdiag.exe 均为未修改的上游官方 release 文件（SHA-256 与上游 SHA256SUMS 一致）：
+    * tools/ssdiag/ssdiag.exe 及 ssdiag-x86_64-windows-0.9.14.exe：
+      版本 ssdiag 0.9.14，对应上游标签 v2.3.0-rc7
+      SHA-256: 28173cceedc35a68b2794d0096aad07b82b058e2dc90e999d8de49c0429a7c0c
+      对应完整源码（含 tools/ssdiag/Cargo.lock 与构建配置）：
+      https://github.com/physicsdolphin/nv-uefi-unlocker/archive/refs/tags/v2.3.0-rc7.zip
+      分发方 Release 同步源码附件：
+      https://github.com/4prilrain/nv-uefi-unlocker-console/releases/download/v1.0.0/upstream-source-v2.3.0-rc7.zip
+    * mirror/v2.2.1/ssdiag-x86_64-windows-0.8.24.exe：
+      版本 ssdiag 0.8.24，对应上游标签 v2.2.1
+      SHA-256: 38efa4da231ebbd38c39fd0c4a79857f1b1a3b18f0484a58ec39ddb69ccd32de
+      对应完整源码：
+      https://github.com/physicsdolphin/nv-uefi-unlocker/archive/refs/tags/v2.2.1.zip
+      分发方 Release 同步源码附件：
+      https://github.com/4prilrain/nv-uefi-unlocker-console/releases/download/v1.0.0/upstream-source-v2.2.1.zip
+    * mirror/ 内官方 release zip 中 BOOTX64.EFI、assets-* 等二进制同属上述标签源码构建。
+
+2. 本控制台（nv-uefi-unlocker-console）对应源码
+-----------------------------------------------
+本软件按 GPL-2.0-only 发布，发布二进制（v1.0.0）的完整对应 Python 源码与打包脚本可从以下
+固定标签获取：
+  GitHub：https://github.com/4prilrain/nv-uefi-unlocker-console/archive/refs/tags/v1.0.0.zip
+  Gitee：https://gitee.com/shanyuduo/nv-uefi-unlocker-console/repository/archive/v1.0.0.zip
+
+3. PySide6 / Qt 6（QtCore / QtGui / QtWidgets）
+--------------------------------------------
+- 版本：PySide6 6.12.1 / Qt 6.12.1
+- 版权：Copyright (C) The Qt Company Ltd. 及 Qt/PySide 贡献者
+- 多许可证选项：LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only
+  本结合作品选择其中的 GPL-2.0-only 选项使用，与项目的 GPL-2.0-only 许可一致。
+- 项目主页与许可证说明：https://www.qt.io/licensing/
+- 对应源代码获取：
+  PySide6 6.12.1 源码包：https://pypi.org/project/PySide6/6.12.1/#files （sdist）
+  Qt 6.12.1 官方源码归档：https://download.qt.io/archive/qt/6.12/6.12.1/
+  Qt 6.12 代码仓库标签：https://code.qt.io/cgit/qt/qt5.git/tag/?h=v6.12.1
+
+4. 三年有效的书面源码提供承诺（GPL-2.0 第 3(b) 条）
+-------------------------------------------------
+对于本分发方提供的上述 GPL-2.0 二进制（含内嵌或随包的 ssdiag.exe、本控制台 exe、安装包及
+mirror/ 中的二进制），若接收方无法通过上述固定链接获取完整对应源代码，可通过以下任一方式
+联系分发方 4prilrain：
+  - GitHub Issues：https://github.com/4prilrain/nv-uefi-unlocker-console/issues
+  - Gitee Issues：https://gitee.com/shanyuduo/nv-uefi-unlocker-console/issues
+  - Email：mmg114514@outlook.com
+本分发方承诺自首次分发之日起至少三年内，向任何持有本二进制副本的第三方提供完整对应的
+机器可读源码（以标准归档文件形式提供，网络下载免费提供；如需物理介质寄送，仅收取不超过
+物理复制与寄送成本的费用）。本承诺同样适用于与本二进制链接分发的 PySide6 / Qt 6.12.1 源码。
+
+5. 第三方专有固件与内核驱动说明（口径同上游 README / FAQ）
+--------------------------------------------------------
+- 许可：GPL-2.0-only（LICENSE）。NVIDIA 固件与 VBIOS 版权归 NVIDIA，按其原许可条款从钉版公开包本地再生，不在本仓库分发。
+- ssdiag 在 Windows 上运行时会按需解压并调用 Intel 签名的物理内存传输驱动 pmxdrv.sys（PCILeech 系谱）；
+  相关安全模型、已知风险、杀软启发式误报说明及拒绝使用该驱动的替代验证方式见上游 FAQ：
+  https://github.com/physicsdolphin/nv-uefi-unlocker/blob/main/docs/faq.md

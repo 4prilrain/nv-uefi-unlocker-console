@@ -1,6 +1,6 @@
 # nv-uefi-unlocker-console · 老黄刀法回退器的桌面控制台
 
-> 社区控制台：解锁能力来自上游 [physicsdolphin/nv-uefi-unlocker](https://github.com/physicsdolphin/nv-uefi-unlocker)（GPL-2.0-only）的 UEFI 引导链与 `ssdiag`；本项目只做界面、下载镜像与流程引导。
+> 社区第三方控制台（非官方图形界面）：解锁能力来自上游 [physicsdolphin/nv-uefi-unlocker](https://github.com/physicsdolphin/nv-uefi-unlocker)（GPL-2.0-only）的 UEFI 引导链与 `ssdiag`；本项目只做界面、下载镜像与流程引导，本身不直接访问显卡寄存器。
 
 [上游常见问题 FAQ](https://github.com/physicsdolphin/nv-uefi-unlocker/blob/main/docs/faq.md) · [上游兼容性矩阵](https://github.com/physicsdolphin/nv-uefi-unlocker/blob/main/docs/compatibility.md)
 
@@ -65,14 +65,42 @@
 
 经过 U 盘引导后，FEAT / RECONFIG 门控才会打开，「算力解锁」「开核」随之亮起。点击 → 阅读风险确认 → 批准 UAC → 程序执行写操作并自动重跑只读诊断，**以读回结果为准**（SS0=`0x88888888`、SS1=`0x8` 即已解锁）。
 
-## 安全边界
+## 安全边界（口径同上游 README 与 FAQ）
 
 - **薄壳**：界面只调用 `ssdiag`，不直接访问显卡寄存器；写操作只有「算力解锁」与「开核」两处，且都要先过风险确认。
+- **以读回为验收**：写入以读回为验收依据，状态码和“运行完成”提示不构成独立执行证明。
 - **易失**：解锁状态写在易失寄存器里，完全断电即恢复原状；不刷 VBIOS。
-- **失败处理**：遇到 STOP / 黑屏 / 驱动崩溃，**同一会话不要重试**，完全断电后再开机。
-- **不碰系统引导**：不写系统 ESP、不改 NVRAM 启动项；制盘脚本由上游提供，本项目只调用。
-- **格式化会清空 U 盘**，且需要手动输入盘符确认。
-- 多张同型号显卡时，`ssdiag --select` 会同时命中它们——操作前请先在设备管理器里禁用多余的一张。
+- **不碰系统引导**：不写系统 ESP、不设置常驻 BootOrder；只从 U 盘 / 一次性启动菜单进入；制盘脚本由上游提供，本项目只调用。
+- **先备份与校验**：替换 U 盘启动文件前先备份。Secure Boot 关闭或使用受信任的自签 EFI；**格式化会清空 U 盘**，需要手动输入盘符确认。
+- **NVIDIA 固件本地再生**：NVIDIA 固件与 VBIOS 版权归 NVIDIA，按其原许可条款从钉版公开包本地再生，不在本仓库分发；校验失败即停止。
+- **多张同型号显卡**：`ssdiag --select` 会同时命中它们——操作前请先在设备管理器里禁用多余的一张。
+
+### 内核驱动披露（同上游 FAQ「pmxdrv.sys 的安全模型与权衡」）
+
+`ssdiag` 在 Windows 下读取 PCI BAR0 / MMIO 寄存器需要 ring-0 物理内存通道，运行时会按需解压并调用 Intel 签名的 `pmxdrv.sys`（PCILeech 系谱）：SHA-256 内嵌钉死、按需解压到 `%TEMP%`、自有服务名 `SSDIAG_PMXDRV`、退出即停即删。请如实知悉：
+
+- 该驱动的底层能力是**无界的任意物理内存读写**，映射窗口收窄在我们的上游 `ssdiag` 代码里，不在驱动里。
+- 加载会在系统留下 SCM 事件 7045 审计记录；EDR / 安全软件可能告警；易受攻击驱动策略或 HVCI 环境可能影响加载。
+- **你有拒绝权**：不运行 `ssdiag` 也不影响 U 盘 UEFI 解锁本体（可用 loader EFI 读回、GEMM 哈希对照或 `nvidia-smi` 验证）。完整披露见[上游 FAQ「pmxdrv.sys 的安全模型与权衡」](https://github.com/physicsdolphin/nv-uefi-unlocker/blob/v2.3.0-rc7/docs/faq.md)。
+
+### 杀软误报说明（同上游 FAQ「杀毒软件报毒怎么办？」）
+
+上游自 v2.1.10 起不再把 `ssdiag` 打进官方主包 zip，是因为 `ssdiag` 为**未签名的 Rust 宿主且内嵌内核驱动映像**，最容易触发启发式引擎泛化名误报（上游实测如 `Trojan:Script/Sabsik.EN.A!ml`、`Trojan:Script/Wacatac.H!ml`、`Trojan.GenericKD...`）。本控制台为点两下即用而随包附带了未修改的官方 `ssdiag.exe`：
+
+1. 先核对哈希：本仓库随附二进制 SHA-256 已与上游 `SHA256SUMS` 核对一致，见下方「许可证」中的校验值。
+2. 确认哈希一致后，`!ml` / `Generic` 泛化名告警可按上游 FAQ 口径作误报处理并加白放行；报出具体木马家族名才需复查。
+3. 不放心也可以不用随包 `ssdiag`——只走「启动 U 盘」页的 UEFI 解锁流程即可。
+
+### 异常恢复（同上游 FAQ 原文）
+
+遇到黑屏、STOP 或驱动异常后**同会话不要重试**（固件可能仍在运行，DMA 缓冲可能仍被占用）：
+
+1. 完全关机断电；笔记本按厂商流程执行 EC 放电。
+2. 拔出 U 盘，走原系统引导项正常启动（工具不需要写 ESP 或修改永久启动顺序）。
+3. 检查设备管理器错误码与系统事件日志；保留 `loader.log`，再按具体症状排障（见[上游恢复说明](https://github.com/physicsdolphin/nv-uefi-unlocker/blob/v2.3.0-rc7/docs/faq.md#recovery)）。
+4. 若驱动仍异常，完成另一次彻底断电后再检查；必要时用 DDU 重装驱动。
+
+解锁效果会随断电清除。黑屏、事务失败或驱动错误本身不能证明硬件永久损坏，也不能代替恢复后的设备检查。
 
 ## 下载源与镜像
 
@@ -119,6 +147,29 @@ tests/                 解析与下载源测试 + 真实输出样本
 - 本项目 Gitee：https://gitee.com/shanyuduo/nv-uefi-unlocker-console
 - 本项目 GitHub：https://github.com/4prilrain/nv-uefi-unlocker-console
 
-## 许可证
+## 许可证、源码与第三方声明
 
-GPL-2.0-only，见 [LICENSE](LICENSE)。随包与镜像中的 `ssdiag`、官方 release 资产来自上游项目，同样适用 GPL-2.0。
+许可：**GPL-2.0-only**（见 [LICENSE](LICENSE) 与 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)）。Copyright (C) 2026 4prilrain。NVIDIA 固件与 VBIOS 版权归 NVIDIA，按其原许可条款从钉版公开包本地再生，不在本仓库分发。
+
+**本程序不提供任何担保（NO WARRANTY）**：在法律允许的最大范围内，软件按“原样”提供，不附带任何明示或默示担保（包括适销性或特定用途适用性）；因使用或无法使用本软件产生的任何后果由使用者自行承担。
+
+上游 `nv-uefi-unlocker`（作者 `physicsdolphin` 及上游贡献者）同样按 **GPL-2.0-only** 发布（对应上游 `Cargo.toml` 的 `license = "GPL-2.0-only"`），原作者保留其版权与署名。本界面为第三方社区项目，与 NVIDIA 及上游作者无隶属关系。
+
+### 对应源代码获取（GPL-2.0 第 3 条）
+
+随包与镜像中的二进制均为**未修改的上游官方 release**，已与上游 `SHA256SUMS` 核对一致。其完整对应源码（含 `tools/ssdiag` 与锁定的 `Cargo.lock`）：
+
+| 分发的二进制 | 对应上游 tag | SHA-256 | 完整源码下载（固定版本） |
+| --- | --- | --- | --- |
+| 随包 `tools/ssdiag/ssdiag.exe` / 镜像 `ssdiag-x86_64-windows-0.9.14.exe` | `v2.3.0-rc7`（`ssdiag 0.9.14`） | `28173cceedc35a68b2794d0096aad07b82b058e2dc90e999d8de49c0429a7c0c` | [上游源码 zip](https://github.com/physicsdolphin/nv-uefi-unlocker/archive/refs/tags/v2.3.0-rc7.zip) · [本仓库 Release 同步源码包](https://github.com/4prilrain/nv-uefi-unlocker-console/releases/download/v1.0.0/upstream-source-v2.3.0-rc7.zip) |
+| 镜像 `ssdiag-x86_64-windows-0.8.24.exe` | `v2.2.1`（`ssdiag 0.8.24`） | `38efa4da231ebbd38c39fd0c4a79857f1b1a3b18f0484a58ec39ddb69ccd32de` | [上游源码 zip](https://github.com/physicsdolphin/nv-uefi-unlocker/archive/refs/tags/v2.2.1.zip) · [本仓库 Release 同步源码包](https://github.com/4prilrain/nv-uefi-unlocker-console/releases/download/v1.0.0/upstream-source-v2.2.1.zip) |
+
+本控制台自身源码（GPL-2.0-only）：[GitHub `v1.0.0` 源码归档](https://github.com/4prilrain/nv-uefi-unlocker-console/archive/refs/tags/v1.0.0.zip) · [Gitee `v1.0.0` 源码归档](https://gitee.com/shanyuduo/nv-uefi-unlocker-console/repository/archive/v1.0.0.zip)。安装包与单文件 exe 内均已附带 `LICENSE` 与 `THIRD_PARTY_NOTICES.txt`。
+
+### GUI 框架 PySide6 / Qt 6
+
+本项目使用 PySide6 6.12.1 / Qt 6.12.1（仅 `QtCore` / `QtGui` / `QtWidgets`，Copyright (C) The Qt Company Ltd. 及贡献者）。PySide6 与上述 Qt 模块多许可为 `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`，本作品选用其中的 **GPL-2.0-only** 分支，整体按 GPL-2.0-only 发布。对应源码：[PySide6 6.12.1 sdist](https://pypi.org/project/PySide6/6.12.1/#files)、[Qt 6.12.1 官方源码](https://download.qt.io/archive/qt/6.12/6.12.1/)。
+
+### 书面源码提供承诺（有效期三年，GPL-2.0 第 3(b) 条）
+
+若上述链接失效，任何持有本软件所分发二进制副本的人，均可通过 GitHub / Gitee Issues（或 Email：mmg114514@outlook.com）联系分发方 4prilrain。本分发方承诺自首次分发之日起至少三年内，免费提供上述二进制的完整对应机器可读源码网络下载（如需物理介质寄送，仅收取不超过物理复制与寄送成本的费用）。本承诺同样覆盖随附的 `ssdiag`、UEFI 二进制、本控制台源码及 PySide6 / Qt 6.12.1 对应源码。

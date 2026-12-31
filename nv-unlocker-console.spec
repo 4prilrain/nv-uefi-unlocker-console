@@ -11,6 +11,8 @@ a = Analysis(
     datas=[
         (str(ROOT / "assets" / "icon.ico"), "assets"),
         (str(ROOT / "assets" / "icon.png"), "assets"),
+        (str(ROOT / "LICENSE"), "."),
+        (str(ROOT / "THIRD_PARTY_NOTICES.txt"), "."),
         (str(ROOT / "tools" / "ssdiag" / "ssdiag.exe"), "tools/ssdiag"),
         (str(ROOT / "tests" / "fixtures"), "tests/fixtures"),
     ],
