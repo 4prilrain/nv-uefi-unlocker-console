@@ -1,0 +1,6 @@
+# The mirror is served byte-for-byte through raw URLs: never let Git touch line endings there.
+mirror/** -text
+*.exe binary
+*.ico binary
+*.png binary
+*.zip binary

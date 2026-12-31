@@ -1,0 +1,71 @@
+===== ssdiag inventory v0.9.14 (read-only; no admin, no driver) =====
+OS:      Windows 11 26H2 build 26300.10248
+CPU:     13th Gen Intel(R) Core(TM) i9-13980HX (family 6 model 0xb7 stepping 1, 24 cores / 32 threads)
+BOARD:   ERYING Polestar H770 M-ATX D4
+BIOS:    5.27 (09/04/2025)
+CHASSIS: desktop/tower (SMBIOS chassis type 3)
+RAM: 65321 MiB physical, 2 SMBIOS slots
+RAM SLOT: Controller0-ChannelA-DIMM0 32768 MiB @ 3200 MT/s (Gloway International Co Ltd TAC4U3200E18321C)
+RAM SLOT: Controller1-ChannelA-DIMM0 32768 MiB @ 3200 MT/s (Gloway International Co Ltd TAC4U3200E18321C)
+DISK: #0 WDC  WUH721414ALE6L4 - 13038.9 GiB  GUID=c56696bb-9193-4188-a89a-2dd3c1b42b76
+DISK: #1 SKHynix_HFS001TEJ9X115N - 953.8 GiB  GUID=3a04f8b8-0437-4ab4-b61f-90c607980b6f
+DISK: #2 GeIL P3P 1TB - 931.5 GiB  MBR-SIG=c2063ba0
+DISK: #3 FARTRAIL NE980 1TB - 931.5 GiB  MBR-SIG=2e25f46a
+DISK: #4 INTEL SSDPE2ME800G4 - 745.2 GiB  MBR-SIG=2ab72b43
+PART: disk 0 @ 1 MiB size 13038.9 GiB F: NTFS free 8006.0 GiB / 13038.9 GiB  part1 GUID=0731d8e3-cad7-4bf5-a6c1-ccc3403bebb9
+PART: disk 1 @ 1 MiB size 99 MiB (no letter) FAT32 free 62 MiB / 99 MiB  part1 GUID=b125cd5a-e0fb-11f1-ba58-e884a540fe24
+PART: disk 1 @ 101 MiB size 952.6 GiB C: NTFS free 200.7 GiB / 952.6 GiB  part2 GUID=b125cd5b-e0fb-11f1-ba58-e884a540fe24
+PART: disk 1 @ 952.7 GiB size 1.0 GiB (no letter) NTFS free 114 MiB / 1.0 GiB  part3 GUID=9158d75a-6c34-43bf-8ab1-ef3b847ab314
+PART: disk 2 @ 1 MiB size 931.5 GiB E: NTFS free 18.0 GiB / 931.5 GiB  part1
+PART: disk 3 @ 1 MiB size 931.5 GiB G: NTFS "GAME" free 242.7 GiB / 931.5 GiB  part1
+PART: disk 4 @ 1 MiB size 745.2 GiB X: NTFS free 134.5 GiB / 745.2 GiB  part1
+PCI DEV: High Definition Audio 控制器 (10de:22bc)
+PCI DEV: High Definition Audio 控制器 (8086:7a50)
+PCI DEV: Intel(R) LPC Controller/eSPI Controller - 7A0C (8086:7a0c)
+PCI DEV: Intel(R) Management Engine Interface #1 (8086:7a68)
+PCI DEV: Intel(R) PCI Express Root Port #1 - 7A38 (8086:7a38)
+PCI DEV: Intel(R) PCI Express Root Port #16 - 7A37 (8086:7a37)
+PCI DEV: Intel(R) PCI Express Root Port #25 - 7A48 (8086:7a48)
+PCI DEV: Intel(R) PCI Express Root Port #5 - 7A3C (8086:7a3c)
+PCI DEV: Intel(R) PCIe RC 010 G5 - A70D (8086:a70d)
+PCI DEV: Intel(R) PCIe RC 060 (x4) G4 - A74D (8086:a74d)
+PCI DEV: Intel(R) SMBus - 7A23 (8086:7a23)
+PCI DEV: Intel(R) SPI (flash) Controller - 7A24 (8086:7a24)
+PCI DEV: Intel(R) Serial IO SPI Host Controller - 7A2B (8086:7a2b)
+PCI DEV: Intel(R) Serial IO UART Host Controller - 7A28 (8086:7a28)
+PCI DEV: Intel(R) Shared SRAM - 7A27 (8086:7a27)
+PCI DEV: Intel(R) Wi-Fi 6 AX201 160MHz (8086:7a70)
+PCI DEV: Intel(R) 平台监控技术驱动程序 (8086:a77d)
+PCI DEV: NVIDIA GeForce RTX 4070 SUPER (10de:2783)
+PCI DEV: PCI 标准主机 CPU 桥 (8086:a702)
+PCI DEV: Realtek Gaming 2.5GbE Family Controller (10ec:8125)
+PCI DEV: 标准 NVM Express 控制器 (126f:2263)
+PCI DEV: 标准 NVM Express 控制器 (1c5c:1959)
+PCI DEV: 标准 NVM Express 控制器 (1e4b:1202)
+PCI DEV: 标准 NVM Express 控制器 (8086:0953)
+PCI DEV: 标准 SATA AHCI 控制器 (8086:7a63)
+PCI DEV: 符合 USB xHCI 的主机控制器 (8086:7a60)
+GPU 1: NVIDIA GeForce RTX 4070 SUPER
+GPU 1 PCI: 10de:2783 SUBSYS 469619DA BDF 01:00.0
+GPU 1 family: ad10x (Ada) - IN-SCOPE (unlock transaction family)
+GPU 1 VBIOS: 95.04.69.00.cf (nvapi)
+GPU 1 driver: 32.0.16.2147 (621.47), dated 11-28-2026; EnableGpuFirmware unset (LEGACY mode)
+GPU 1 RTD3: EnableRuntimePowerManagement = absent (driver default: runtime D3 allowed) - a cleared canary pairs with this line; fix = FAQ #relock-winrtd3 / tools/disable-rtd3.ps1
+GPU 1 power mapping: S0->D0 S1->unspecified S2->unspecified S3->unspecified S4->D3 S5->D3; caps=0x00000019
+===== end inventory =====
+PLATFORM: vulnerable-driver blocklist = OFF
+PLATFORM: core isolation (HVCI)       = OFF
+PLATFORM: HVCI runtime (CodeIntegrity) = clear
+PLATFORM: Secure Boot                 = OFF
+PLATFORM: VBS status (kernel readback)  = unverified (registry value absent - WMI fallback decides when SDEV is present)
+PLATFORM: Secure Launch (SystemGuard)   = not provisioned
+PLATFORM: SDEV table (ACPI)             = absent
+NOTE: a signed kernel driver is installed for the duration of the probe; SCM logs
+      a driver install (event 7045) and managed/EDR machines may alert on it.
+USB4: Usb4HostRouter Start = 3 (Manual)
+USB4: Usb4DeviceRouter Start = 3 (Manual)
+USB4: no USB4 devnodes enumerated
+USB4: device-router driver ENABLED - the takeover will reset the tunnel at bind; a cleared canary is expected
+ADVISORY: none of the known pre-flight cautions apply
+inventory complete - read-only, nothing was loaded or written
+posting this block? review it and redact anything you consider personal first

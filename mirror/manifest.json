@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "upstream": "https://github.com/physicsdolphin/nv-uefi-unlocker",
+  "versions": [
+    {
+      "tag": "v2.2.1",
+      "prerelease": false,
+      "files": {
+        "nv-uefi-unlocker-v2.2.1.zip": {
+          "sha256": "581fb4106a884c38f5a3b5049dab4aef88f32c3c396c35744068806eac19584e",
+          "size": 1203402
+        },
+        "SHA256SUMS.2.2.1": {
+          "sha256": "3aa96f932867246db34514f9fa5e9701c8d15208d7dfdd4d6b1e7ae53a459205",
+          "size": 1127
+        },
+        "ssdiag-x86_64-windows-0.8.24.exe": {
+          "sha256": "38efa4da231ebbd38c39fd0c4a79857f1b1a3b18f0484a58ec39ddb69ccd32de",
+          "size": 600064
+        }
+      }
+    },
+    {
+      "tag": "v2.3.0-rc7",
+      "prerelease": true,
+      "files": {
+        "nv-uefi-unlocker-v2.3.0-rc7.zip": {
+          "sha256": "679641cc7588193a4f94a2cd80376ba98eb647175a001bbf61603a84e44ecc5f",
+          "size": 1736399
+        },
+        "SHA256SUMS.2.3.0-rc7": {
+          "sha256": "2f475ea394c76d6d8f2f6173f687f2381f944f5d28a47db401a32f5bee250e77",
+          "size": 463
+        },
+        "ssdiag-x86_64-windows-0.9.14.exe": {
+          "sha256": "28173cceedc35a68b2794d0096aad07b82b058e2dc90e999d8de49c0429a7c0c",
+          "size": 968192
+        }
+      }
+    }
+  ]
+}
