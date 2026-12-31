@@ -63,8 +63,18 @@ class SourceTests(unittest.TestCase):
             sources.gitee_release(MIRROR, "prerelease")
 
     def test_unconfigured_mirror(self):
-        with self.assertRaises(sources.SourceError):
-            sources.gitee_release("", "stable")
+        original = sources.DEFAULT_MIRROR
+        sources.DEFAULT_MIRROR = ""
+        try:
+            with self.assertRaises(sources.SourceError):
+                sources.gitee_release("", "stable")
+        finally:
+            sources.DEFAULT_MIRROR = original
+
+    def test_builtin_default_points_at_gitee(self):
+        self.assertTrue(sources.DEFAULT_MIRROR.startswith("https://gitee.com/"))
+        self.assertTrue(sources.PROJECT_URL.startswith("https://gitee.com/"))
+        self.assertIn("/raw/", sources.DEFAULT_MIRROR)
 
     def test_falls_back_to_github(self):
         github = {"tag_name": "v9.9.9",
@@ -82,8 +92,14 @@ class SourceTests(unittest.TestCase):
         self.assertIn("GitHub", str(ctx.exception))
 
     def test_project_url_derived_from_mirror(self):
-        self.assertEqual(sources.project_url(MIRROR), "https://gitee.com/o/r")
-        self.assertEqual(sources.project_url(""), sources.PROJECT_URL)
+        original = sources.PROJECT_URL
+        sources.PROJECT_URL = ""
+        try:
+            self.assertEqual(sources.project_url(MIRROR), "https://gitee.com/o/r")
+            self.assertEqual(sources.project_url(""), "")
+        finally:
+            sources.PROJECT_URL = original
+        self.assertEqual(sources.project_url(MIRROR), sources.PROJECT_URL)
 
 
 if __name__ == "__main__":
