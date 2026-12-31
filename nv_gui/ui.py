@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QPushButton, QScrollArea, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
-from . import __version__, history, resource_path, sources, ssdiag, themes, usb
+from . import (PROJECT_AUTHOR, UPSTREAM_AUTHOR, __version__, history, resource_path, sources, ssdiag,
+               themes, usb)
 from .models import DumpInfo, GpuInfo, Inventory
 from .settings import Settings, app_dir
 from .widgets import CoreGrid, Gauge, HeroPanel
@@ -483,6 +484,14 @@ class MainWindow(QMainWindow):
         llay.addWidget(self.st_links)
         self._refresh_links()
         v.addWidget(links)
+
+        author, alay = card("作者")
+        credits = QFormLayout()
+        credits.setSpacing(8)
+        credits.addRow("本项目作者", lbl(f"{PROJECT_AUTHOR}（社区非官方控制台，与原作者无关）"))
+        credits.addRow("原作者", lbl(f"{UPSTREAM_AUTHOR}（上游 nv-uefi-unlocker：UEFI 引导链、ssdiag、制盘脚本均来自上游）"))
+        alay.addLayout(credits)
+        v.addWidget(author)
         v.addStretch(1)
         return page
 

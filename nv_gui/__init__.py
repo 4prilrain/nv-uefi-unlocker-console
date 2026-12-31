@@ -4,6 +4,9 @@ import sys
 
 __version__ = "1.0.0"
 
+PROJECT_AUTHOR = "4prilrain"          # this console
+UPSTREAM_AUTHOR = "physicsdolphin"    # author of nv-uefi-unlocker, which all unlock capability comes from
+
 
 def resource_path(rel: str) -> str:
     """Absolute path to a bundled data file; works from source and from a PyInstaller one-file build."""
