@@ -92,13 +92,14 @@ class SourceTests(unittest.TestCase):
         self.assertIn("GitHub", str(ctx.exception))
 
     def test_project_url_derived_from_mirror(self):
-        original = sources.PROJECT_URL
+        original, original_default = sources.PROJECT_URL, sources.DEFAULT_MIRROR
         sources.PROJECT_URL = ""
         try:
             self.assertEqual(sources.project_url(MIRROR), "https://gitee.com/o/r")
+            sources.DEFAULT_MIRROR = ""
             self.assertEqual(sources.project_url(""), "")
         finally:
-            sources.PROJECT_URL = original
+            sources.PROJECT_URL, sources.DEFAULT_MIRROR = original, original_default
         self.assertEqual(sources.project_url(MIRROR), sources.PROJECT_URL)
 
 
